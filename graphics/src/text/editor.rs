@@ -138,11 +138,11 @@ impl editor::Editor for Editor {
         self.internal().editor.copy_selection()
     }
 
-    fn selection(&self) -> editor::Selection {
+    fn selection(&self) -> Option<editor::Selection> {
         let internal = self.internal();
 
         if let Ok(Some(cursor)) = internal.selection.read().as_deref() {
-            return cursor.clone();
+            return Some(cursor.clone());
         }
 
         let cursor = internal.editor.cursor();
@@ -191,7 +191,7 @@ impl editor::Editor for Editor {
                     })
                     .collect();
 
-                Selection::Range(regions)
+                Some(Selection::Range(regions))
             }
             _ => {
                 let line_height = buffer.metrics().line_height;
@@ -199,13 +199,8 @@ impl editor::Editor for Editor {
                 let visual_lines_offset =
                     visual_lines_offset(cursor.line, buffer);
 
-                let line = buffer
-                    .lines
-                    .get(cursor.line)
-                    .expect("Cursor line should be present");
-
-                let layout =
-                    line.layout_opt().expect("Line layout should be cached");
+                let line = buffer.lines.get(cursor.line)?;
+                let layout = line.layout_opt()?;
 
                 let mut lines = layout.iter().enumerate();
 
@@ -259,17 +254,16 @@ impl editor::Editor for Editor {
                         layout.last().map(|line| line.w).unwrap_or(0.0),
                     ));
 
-                Selection::Caret(Point::new(
+                Some(Selection::Caret(Point::new(
                     offset,
                     (visual_lines_offset + visual_line as i32) as f32
                         * line_height
                         - buffer.scroll().vertical,
-                ))
+                )))
             }
         };
 
-        *internal.selection.write().expect("Write to cursor cache") =
-            Some(cursor.clone());
+        *internal.selection.write().expect("Write to cursor cache") = cursor.clone();
 
         cursor
     }
@@ -648,11 +642,7 @@ impl editor::Editor for Editor {
             .iter()
             .enumerate()
             .find_map(|(i, line)| {
-                let visible_lines = line
-                    .layout_opt()
-                    .as_ref()
-                    .expect("Line layout should be cached")
-                    .len() as i32;
+                let visible_lines = line.layout_opt()?.len() as i32;
 
                 if window > visible_lines {
                     window -= visible_lines;

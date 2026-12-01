@@ -20,8 +20,8 @@ pub trait Editor: Sized + Default {
     /// Returns the current [`Cursor`] of the [`Editor`].
     fn cursor(&self) -> Cursor;
 
-    /// Returns the current [`Selection`] of the [`Editor`].
-    fn selection(&self) -> Selection;
+    /// Returns the current [`Selection`] of the [`Editor`], if visible.
+    fn selection(&self) -> Option<Selection>;
 
     /// Returns the current selected text of the [`Editor`].
     fn copy(&self) -> Option<String>;

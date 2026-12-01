@@ -356,7 +356,11 @@ where
         let text_bounds = bounds.shrink(self.padding);
         let translation = text_bounds.position() - Point::ORIGIN;
 
-        let cursor = match internal.editor.selection() {
+        let Some(selection) = internal.editor.selection() else {
+            return InputMethod::Disabled;
+        };
+
+        let cursor = match selection {
             Selection::Caret(position) => position,
             Selection::Range(ranges) => {
                 ranges.first().cloned().unwrap_or_default().position()
@@ -1018,8 +1022,10 @@ where
 
         let translation = text_bounds.position() - Point::ORIGIN;
 
-        if let Some(focus) = state.focus.as_ref() {
-            match internal.editor.selection() {
+        if let Some(focus) = state.focus.as_ref()
+            && let Some(selection) = internal.editor.selection()
+        {
+            match selection {
                 Selection::Caret(position) if focus.is_cursor_visible() => {
                     let cursor =
                         Rectangle::new(
