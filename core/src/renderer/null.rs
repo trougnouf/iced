@@ -172,8 +172,8 @@ impl text::Editor for () {
         }
     }
 
-    fn selection(&self) -> Option<text::editor::Selection> {
-        None
+    fn selection(&self) -> text::editor::Selection {
+        text::editor::Selection::Caret(Point::ORIGIN)
     }
 
     fn copy(&self) -> Option<String> {

@@ -138,11 +138,11 @@ impl editor::Editor for Editor {
         self.internal().editor.copy_selection()
     }
 
-    fn selection(&self) -> Option<editor::Selection> {
+    fn selection(&self) -> editor::Selection {
         let internal = self.internal();
 
         if let Ok(Some(cursor)) = internal.selection.read().as_deref() {
-            return Some(cursor.clone());
+            return cursor.clone();
         }
 
         let cursor = internal.editor.cursor();
@@ -191,7 +191,7 @@ impl editor::Editor for Editor {
                     })
                     .collect();
 
-                Some(Selection::Range(regions))
+                Selection::Range(regions)
             }
             _ => {
                 let line_height = buffer.metrics().line_height;
@@ -199,71 +199,89 @@ impl editor::Editor for Editor {
                 let visual_lines_offset =
                     visual_lines_offset(cursor.line, buffer);
 
-                let line = buffer.lines.get(cursor.line)?;
-                let layout = line.layout_opt()?;
+                let layout = buffer
+                    .lines
+                    .get(cursor.line)
+                    .and_then(|line| line.layout_opt());
 
-                let mut lines = layout.iter().enumerate();
+                let (visual_line, offset) = match layout {
+                    Some(layout) => {
+                        let mut lines = layout.iter().enumerate();
 
-                let (visual_line, offset) = lines
-                    .find_map(|(i, line)| {
-                        let start = line
-                            .glyphs
-                            .first()
-                            .map(|glyph| glyph.start)
-                            .unwrap_or(0);
-                        let end = line
-                            .glyphs
-                            .last()
-                            .map(|glyph| glyph.end)
-                            .unwrap_or(0);
+                        lines
+                            .find_map(|(i, line)| {
+                                let start = line
+                                    .glyphs
+                                    .first()
+                                    .map(|glyph| glyph.start)
+                                    .unwrap_or(0);
+                                let end = line
+                                    .glyphs
+                                    .last()
+                                    .map(|glyph| glyph.end)
+                                    .unwrap_or(0);
 
-                        let is_cursor_before_start = start > cursor.index;
+                                let is_cursor_before_start =
+                                    start > cursor.index;
 
-                        let is_cursor_before_end = match cursor.affinity {
-                            cosmic_text::Affinity::Before => {
-                                cursor.index <= end
-                            }
-                            cosmic_text::Affinity::After => cursor.index < end,
-                        };
+                                let is_cursor_before_end = match cursor.affinity
+                                {
+                                    cosmic_text::Affinity::Before => {
+                                        cursor.index <= end
+                                    }
+                                    cosmic_text::Affinity::After => {
+                                        cursor.index < end
+                                    }
+                                };
 
-                        if is_cursor_before_start {
-                            // Sometimes, the glyph we are looking for is right
-                            // between lines. This can happen when a line wraps
-                            // on a space.
-                            // In that case, we can assume the cursor is at the
-                            // end of the previous line.
-                            // i is guaranteed to be > 0 because `start` is always
-                            // 0 for the first line, so there is no way for the
-                            // cursor to be before it.
-                            Some((i - 1, layout[i - 1].w))
-                        } else if is_cursor_before_end {
-                            let offset = line
-                                .glyphs
-                                .iter()
-                                .take_while(|glyph| cursor.index > glyph.start)
-                                .map(|glyph| glyph.w)
-                                .sum();
+                                if is_cursor_before_start {
+                                    // Sometimes, the glyph we are looking for is right
+                                    // between lines. This can happen when a line wraps
+                                    // on a space.
+                                    // In that case, we can assume the cursor is at the
+                                    // end of the previous line.
+                                    // i is guaranteed to be > 0 because `start` is always
+                                    // 0 for the first line, so there is no way for the
+                                    // cursor to be before it.
+                                    Some((i - 1, layout[i - 1].w))
+                                } else if is_cursor_before_end {
+                                    let offset = line
+                                        .glyphs
+                                        .iter()
+                                        .take_while(|glyph| {
+                                            cursor.index > glyph.start
+                                        })
+                                        .map(|glyph| glyph.w)
+                                        .sum();
 
-                            Some((i, offset))
-                        } else {
-                            None
-                        }
-                    })
-                    .unwrap_or((
-                        layout.len().saturating_sub(1),
-                        layout.last().map(|line| line.w).unwrap_or(0.0),
-                    ));
+                                    Some((i, offset))
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or((
+                                layout.len().saturating_sub(1),
+                                layout.last().map(|line| line.w).unwrap_or(0.0),
+                            ))
+                    }
+                    // The caret line has no cached layout yet (e.g. a redraw
+                    // pass between an edit and the next layout phase): draw
+                    // the caret at the start of the line until it is shaped,
+                    // instead of panicking.
+                    None => (0, 0.0),
+                };
 
-                Some(Selection::Caret(Point::new(
+                Selection::Caret(Point::new(
                     offset,
                     (visual_lines_offset + visual_line as i32) as f32
                         * line_height
                         - buffer.scroll().vertical,
-                )))
+                ))
             }
         };
 
-        *internal.selection.write().expect("Write to cursor cache") = cursor.clone();
+        *internal.selection.write().expect("Write to cursor cache") =
+            Some(cursor.clone());
 
         cursor
     }
@@ -642,7 +660,8 @@ impl editor::Editor for Editor {
             .iter()
             .enumerate()
             .find_map(|(i, line)| {
-                let visible_lines = line.layout_opt()?.len() as i32;
+                let visible_lines =
+                    line.layout_opt().map_or(1, |layout| layout.len()) as i32;
 
                 if window > visible_lines {
                     window -= visible_lines;
